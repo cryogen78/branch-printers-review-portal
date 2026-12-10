@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Branch Printers Review – Janaseva Sahakari Bank</title>
+<style>
+:root{--bg:#f3f6fa;--card:#fff;--ink:#1c2b3a;--mut:#5f7183;--pri:#1f4e79;--line:#d5dde6;--err:#b3261e;--ok:#1b7a3e}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--pri);color:#fff;padding:14px 20px}
+header h1{margin:0;font-size:18px} header p{margin:2px 0 0;font-size:13px;opacity:.85}
+main{max-width:980px;margin:20px auto;padding:0 14px 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:16px}
+h2{margin:0 0 12px;font-size:17px}
+label{display:block;font-weight:600;font-size:13px;margin-bottom:4px}
+input,select,textarea{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:6px;font:inherit;background:#fff}
+textarea{min-height:64px;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:2px solid #8fb4d9;border-color:var(--pri)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.full{grid-column:1/-1}
+.f.bad input,.f.bad select,.f.bad textarea{border-color:var(--err)}
+.msg{color:var(--err);font-size:12px;margin-top:3px;min-height:0}
+.req::after{content:" *";color:var(--err)}
+button{cursor:pointer;border:0;border-radius:6px;padding:10px 18px;font:inherit;font-weight:600;background:var(--pri);color:#fff}
+button.sec{background:#e8eef5;color:var(--pri)} button.dng{background:#fbe9e7;color:var(--err)}
+button:disabled{opacity:.6;cursor:default}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.bar{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.tag{display:inline-block;background:#e8eef5;color:var(--pri);border-radius:12px;padding:2px 10px;font-size:12px;font-weight:600}
+.pc h3{margin:0 0 12px;font-size:15px;display:flex;justify-content:space-between;align-items:center}
+.note{color:var(--mut);font-size:13px}
+.banner{padding:10px 14px;border-radius:6px;margin-bottom:14px;font-size:14px}
+.banner.ok{background:#e4f5ea;color:var(--ok)} .banner.err{background:#fdecea;color:var(--err)} .banner.info{background:#e8f1fb;color:var(--pri)}
+.hide{display:none}
+</style>
+</head>
+<body>
+<header><h1>Branch Printers Review</h1><p>Janaseva Sahakari Bank</p></header>
+<main>
+  <div id="banner"></div>
+
+  <section id="login" class="card">
+    <h2>Select your branch email</h2>
+    <label for="email" class="req">Email ID</label>
+    <select id="email"><option value="">— Select your email ID —</option></select>
+    <div class="row" style="margin-top:14px"><button id="go">Continue</button></div>
+  </section>
+
+  <section id="app" class="hide">
+    <div class="card">
+      <div class="bar">
+        <div><strong id="branchName"></strong> <span class="tag" id="who"></span></div>
+        <div class="row"><button class="sec" id="logout">Change email</button></div>
+      </div>
+      <p class="note" style="margin:8px 0 0">Fields marked <span style="color:var(--err)">*</span> are mandatory. Every printer type must be reported; use “Add another printer” if the branch has more than one of a type. You can come back and update your submission later.</p>
+    </div>
+    <form id="form" novalidate onsubmit="return false"><div id="cards"></div></form>
+    <div class="row">
+      <button class="sec" id="add">+ Add another printer</button>
+      <button id="submit">Submit</button>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+let CFG, email = '', printers = [];
+
+function banner(msg, kind) {
+  $('#banner').innerHTML = msg ? `<div class="banner ${kind}">${msg}</div>` : '';
+  if (msg) window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+async function api(url, opts) {
+  const r = await fetch(url, opts && { headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', ...opts });
+  let j = {}; try { j = await r.json(); } catch {}
+  if (!r.ok) { const e = new Error(j.error || 'Request failed'); e.status = r.status; e.data = j; throw e; }
+  return j;
+}
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const today = () => new Date().toISOString().slice(0, 10);
+
+async function init() {
+  CFG = await api('/api/config');
+  $('#email').innerHTML += CFG.emails.map((e) => `<option>${e}</option>`).join('');
+}
+$('#go').onclick = async () => {
+  banner('');
+  email = $('#email').value;
+  if (!email) return banner('Please select your email ID from the dropdown.', 'err');
+  try {
+    const d = await api('/api/branch?email=' + encodeURIComponent(email));
+    openForm(d);
+  } catch (err) { banner(esc(err.message), 'err'); }
+};
+
+function blank(type, fixed) {
+  const o = { printerType: type, _fixed: fixed };
+  CFG.fields.forEach((f) => (o[f.key] = ''));
+  return o;
+}
+function openForm(d) {
+  $('#login').classList.add('hide'); $('#app').classList.remove('hide');
+  $('#branchName').textContent = d.branch; $('#who').textContent = email;
+  if (d.printers) {
+    const seen = {};
+    printers = d.printers.map((p) => { const first = !seen[p.printerType]; seen[p.printerType] = 1; return { ...p, _fixed: first }; });
+    banner('Previous submission loaded (' + new Date(d.submittedAt).toLocaleString() + '). Edit and submit again to update.', 'info');
+  } else { printers = CFG.printerTypes.map((t) => blank(t, true)); banner(''); }
+  render();
+}
+
+function render() {
+  $('#cards').innerHTML = printers.map((p, i) => `
+    <div class="card pc" data-i="${i}">
+      <h3><span>Printer ${i + 1}: <span class="tag">${esc(p.printerType)}</span></span>
+        ${p._fixed ? '' : `<button type="button" class="dng" data-rm="${i}">Remove</button>`}</h3>
+      <div class="grid">${CFG.fields.map((f) => field(f, p, i)).join('')}</div>
+    </div>`).join('');
+  syncRepairs();
+}
+function field(f, p, i) {
+  const id = `f${i}_${f.key}`, label = esc(f.label || f.header), v = p[f.key] ?? '';
+  const req = f.required || f.requiredIfRepairs ? ' req' : '';
+  let ctl;
+  if (f.type === 'select') ctl = `<select id="${id}" data-k="${f.key}"><option value="">— Select —</option>${f.options.map((o) => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  else if (f.type === 'textarea') ctl = `<textarea id="${id}" data-k="${f.key}" maxlength="${f.max}">${esc(v)}</textarea>`;
+  else if (f.type === 'date') ctl = `<input id="${id}" data-k="${f.key}" type="date" max="${today()}" min="1990-01-01" value="${esc(v)}">`;
+  else if (f.type === 'integer') ctl = `<input id="${id}" data-k="${f.key}" type="number" min="0" step="1" inputmode="numeric" value="${esc(v)}">`;
+  else if (f.type === 'number') ctl = `<input id="${id}" data-k="${f.key}" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(v)}" placeholder="₹">`;
+  else ctl = `<input id="${id}" data-k="${f.key}" type="text" maxlength="${f.max}" value="${esc(v)}">`;
+  const full = f.type === 'textarea' ? ' full' : '';
+  return `<div class="f${full}" data-f="${f.key}"><label for="${id}" class="${req.trim()}">${label}</label>${ctl}<div class="msg"></div></div>`;
+}
+// Rule: if repairs = 0, repair expenditure is fixed at 0 and details are optional
+function syncRepairs() {
+  document.querySelectorAll('.pc').forEach((card) => {
+    const cnt = card.querySelector('[data-k=repairCount]').value;
+    const zero = cnt !== '' && Number(cnt) === 0;
+    const cost = card.querySelector('[data-k=repairCost]');
+    const lab = card.querySelector('[data-f=repairDetails] label');
+    if (zero) { cost.value = '0'; cost.readOnly = true; } else cost.readOnly = false;
+    lab.classList.toggle('req', !zero);
+  });
+}
+$('#cards').addEventListener('input', (e) => {
+  const card = e.target.closest('.pc'); if (!card) return;
+  printers[card.dataset.i][e.target.dataset.k] = e.target.value;
+  if (e.target.dataset.k === 'repairCount') { syncRepairs(); printers[card.dataset.i].repairCost = card.querySelector('[data-k=repairCost]').value; }
+  const box = e.target.closest('.f'); if (box) { box.classList.remove('bad'); box.querySelector('.msg').textContent = ''; }
+});
+$('#cards').addEventListener('click', (e) => {
+  const rm = e.target.dataset.rm; if (rm === undefined) return;
+  printers.splice(+rm, 1); render();
+});
+$('#add').onclick = () => {
+  const t = prompt('Printer type to add:\n1 = ' + CFG.printerTypes[0] + '\n2 = ' + CFG.printerTypes[1] + '\n3 = ' + CFG.printerTypes[2], '1');
+  const type = CFG.printerTypes[Number(t) - 1];
+  if (!type) return;
+  const last = printers.map((p) => p.printerType).lastIndexOf(type);
+  printers.splice(last + 1, 0, blank(type, false)); render();
+};
+
+function localValidate() {
+  let first = null, bad = 0;
+  document.querySelectorAll('.pc').forEach((card) => {
+    const p = printers[card.dataset.i], zero = p.repairCount !== '' && Number(p.repairCount) === 0;
+    CFG.fields.forEach((f) => {
+      const need = f.required || (f.requiredIfRepairs && !zero);
+      const box = card.querySelector(`[data-f=${f.key}]`);
+      if (need && !String(p[f.key] ?? '').trim()) mark(box, 'This field is required');
+    });
+  });
+  function mark(box, m) { box.classList.add('bad'); box.querySelector('.msg').textContent = m; bad++; if (!first) first = box; }
+  if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  return bad === 0;
+}
+$('#submit').onclick = async () => {
+  banner('');
+  document.querySelectorAll('.f.bad').forEach((b) => { b.classList.remove('bad'); b.querySelector('.msg').textContent = ''; });
+  if (!localValidate()) return banner('Please fill in all mandatory fields.', 'err');
+  const btn = $('#submit'); btn.disabled = true;
+  try {
+    await api('/api/submit', { method: 'POST', body: JSON.stringify({ email, printers: printers.map(({ _fixed, ...p }) => p) }) });
+    banner('Thank you! Your response has been saved. You may update it any time by selecting your email again.', 'ok');
+  } catch (err) {
+    banner(esc(err.message), 'err');
+    (err.data && err.data.errors || []).forEach((x) => {
+      const card = document.querySelector(`.pc[data-i="${x.index}"]`); const box = card && card.querySelector(`[data-f=${x.field}]`);
+      if (box) { box.classList.add('bad'); box.querySelector('.msg').textContent = x.message; }
+    });
+  } finally { btn.disabled = false; }
+};
+
+$('#logout').onclick = async () => {
+  location.reload();
+};
+init();
+</script>
+</body>
+</html>
