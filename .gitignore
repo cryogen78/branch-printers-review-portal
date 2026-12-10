@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+
+# Runtime data and secrets - NEVER commit these
+data/responses.json
+data/responses.json.tmp
+data/session.key
+data/admin-password.txt
+.env
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+*.log
